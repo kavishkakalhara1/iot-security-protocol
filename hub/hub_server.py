@@ -5,7 +5,7 @@ import os
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Any
 
 from Crypto.Cipher import AES, PKCS1_OAEP
@@ -27,6 +27,13 @@ last_counters = {}
 last_counters_lock = threading.Lock()
 event_log = []
 event_log_lock = threading.Lock()
+connection_history = {}
+connection_history_lock = threading.Lock()
+BAN_LIST = {}
+BAN_LOCK = threading.Lock()
+
+ROOT_PUBLIC_PATH = os.path.join("/app", "shared_registry", "root_public.pem")
+
 
 
 DASHBOARD_HTML = """<!doctype html>
@@ -338,6 +345,13 @@ def load_registry() -> dict:
 		return json.loads(content)
 
 
+def load_root_public() -> bytes | None:
+	if not os.path.exists(ROOT_PUBLIC_PATH):
+		return None
+	with open(ROOT_PUBLIC_PATH, "rb") as f:
+		return f.read()
+
+
 def send_json(writer, payload: dict) -> None:
 	writer.write((json.dumps(payload) + "\n").encode("utf-8"))
 	writer.flush()
@@ -386,6 +400,33 @@ def handle_client(connection: socket.socket, address) -> None:
 	registry = load_registry()
 	session_key = None
 	device_id = None
+	peer_ip = address[0]
+
+	# Simple connection rate limiting per IP (max 40 connects per 60s)
+	now = datetime.now(timezone.utc).timestamp()
+	with connection_history_lock:
+		history = connection_history.setdefault(peer_ip, [])
+		# remove older than 60s
+		history[:] = [t for t in history if now - t < 60]
+		if len(history) >= 40:
+			log(f"Connection from {peer_ip} rate-limited")
+			try:
+				connection.close()
+			except OSError:
+				pass
+			return
+		history.append(now)
+
+	# Check ban list
+	with BAN_LOCK:
+		ban_until = BAN_LIST.get(peer_ip)
+		if ban_until and utc_now().timestamp() < ban_until:
+			log(f"Connection from banned IP {peer_ip} rejected")
+			try:
+				connection.close()
+			except OSError:
+				pass
+			return
 
 	try:
 		with connection:
@@ -411,7 +452,22 @@ def handle_client(connection: socket.socket, address) -> None:
 			if not device_record:
 				raise ValueError(f"device {device_id} is not approved")
 
+
+			# Verify the registry entry using root public key to mitigate provisioning tampering
+			root_pub_pem = load_root_public()
+			if not root_pub_pem:
+				raise ValueError("root public key not found; registry cannot be trusted")
 			device_public_key = RSA.import_key(device_record["public_key"].encode("utf-8"))
+			sig_b64 = device_record.get("signature")
+			if not sig_b64:
+				raise ValueError("registry entry missing signature")
+			try:
+				sig = base64.b64decode(sig_b64)
+				digest = SHA256.new(device_record["public_key"].encode("utf-8"))
+				root_pub = RSA.import_key(root_pub_pem)
+				pkcs1_15.new(root_pub).verify(digest, sig)
+			except Exception:
+				raise ValueError("registry signature verification failed")
 
 			nonce = get_random_bytes(32)
 			send_json(
@@ -535,6 +591,12 @@ def handle_client(connection: socket.socket, address) -> None:
 			device_id,
 			status="warning",
 		)
+		# on repeated failures, ban IP temporarily
+		with BAN_LOCK:
+			cnt = sum(1 for e in event_log if e.get("device_id") and e.get("device_id") == device_id and e.get("status") == "warning")
+			if cnt > 6:
+				BAN_LIST[peer_ip] = utc_now().timestamp() + 300
+				log(f"Banned IP {peer_ip} until {utc_now() + timedelta(seconds=300)} due to repeated failures")
 	finally:
 		try:
 			connection.close()

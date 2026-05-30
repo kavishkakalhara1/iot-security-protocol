@@ -95,6 +95,28 @@ http://localhost:8080
 
 The dashboard shows a live timeline of stage 1 and stage 2 events recorded by the hub.
 
+An attacker dashboard is also available at:
+
+```text
+http://localhost:9000
+```
+
+Use the attacker UI to provision a controlled device identity and run simulated attacks from an explicit attack list, including MITM registry injection, replay, tamper, stale timestamp, counter rollback, and a connection-storm DDoS burst. The console records each action and labels it as defended or blocked so you can compare attack behavior with the hub's response.
+
+The attacker console also shows:
+
+- attack cards with one-click actions
+- active attack sessions and handshake state
+- an outcomes feed that highlights defended and blocked runs
+
+Security hardening added:
+
+- Registry signing: `provision.py` now signs device public keys with a root signing key. The hub verifies those signatures via `shared_registry/root_public.pem`. The root private key remains on the host (`.root_private.pem`) and is not exposed to containers. This prevents unauthorized provisioning or registry tampering.
+- Attacker isolation: the attacker dashboard now mounts `shared_registry` read-only so it cannot successfully register itself on a secure setup. The attacker UI will still show attempted registrations to test defenses.
+- MITM protections: the session AES key is encrypted with the device's RSA public key and the public key is validated against the signed registry entry — preventing an attacker from injecting a false key into the registry.
+- Replay and freshness: the hub enforces timestamp drift and monotonic counters and will reject replayed or stale packets (visible in the hub dashboard).
+- Basic DDoS mitigation: the hub enforces a per-IP connection rate limit and temporary bans for repeated failures. This is a lightweight protection for the PoC; a production deployment should use more robust network controls and upstream filtering.
+
 ## Expected Console Flow
 
 You should see log messages in both containers similar to these:
