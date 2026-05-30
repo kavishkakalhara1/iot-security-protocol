@@ -1,0 +1,33 @@
+services:
+  rpi_hub:
+    build:
+      context: ./hub
+    container_name: rpi_hub
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./hub:/app
+      - ./shared_registry:/app/shared_registry:ro
+    working_dir: /app
+    command: ["python", "-u", "hub_server.py"]
+    networks:
+      - secure_iot_net
+
+  iot_device:
+    build:
+      context: ./device
+    container_name: iot_device
+    environment:
+      DEVICE_ID: device_01
+    volumes:
+      - ./device:/app
+    working_dir: /app
+    command: ["python", "-u", "device_client.py"]
+    depends_on:
+      - rpi_hub
+    networks:
+      - secure_iot_net
+
+networks:
+  secure_iot_net:
+    driver: bridge
