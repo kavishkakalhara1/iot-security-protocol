@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import base64
 
 from Crypto.PublicKey import RSA
 
@@ -10,6 +11,8 @@ DEVICE_DIR = os.path.join(ROOT_DIR, "device")
 REGISTRY_DIR = os.path.join(ROOT_DIR, "shared_registry")
 DEVICE_PRIVATE_KEY_PATH = os.path.join(DEVICE_DIR, "device_private.pem")
 APPROVED_KEYS_PATH = os.path.join(REGISTRY_DIR, "approved_keys.json")
+ROOT_PRIVATE_PATH = os.path.join(ROOT_DIR, ".root_private.pem")
+ROOT_PUBLIC_PATH = os.path.join(REGISTRY_DIR, "root_public.pem")
 
 
 def ensure_directories() -> None:
@@ -41,8 +44,24 @@ def provision_device(device_id: str) -> None:
     with open(DEVICE_PRIVATE_KEY_PATH, "wb") as private_key_file:
         private_key_file.write(private_key_pem)
 
+    # Ensure root signing key exists; if absent, create a root keypair.
+    if not os.path.exists(ROOT_PRIVATE_PATH):
+        root = RSA.generate(3072)
+        with open(ROOT_PRIVATE_PATH, "wb") as rp:
+            rp.write(root.export_key())
+        with open(ROOT_PUBLIC_PATH, "w", encoding="utf-8") as rpub:
+            rpub.write(root.publickey().export_key().decode("utf-8"))
+
+    # Sign the device public key using the root private key and store signature in registry
+    with open(ROOT_PRIVATE_PATH, "rb") as rp:
+        root_priv = RSA.import_key(rp.read())
+    from Crypto.Signature import pkcs1_15
+    from Crypto.Hash import SHA256
+    digest = SHA256.new(public_key_pem.encode("utf-8"))
+    signature = pkcs1_15.new(root_priv).sign(digest)
+
     registry = load_registry()
-    registry[device_id] = {"public_key": public_key_pem}
+    registry[device_id] = {"public_key": public_key_pem, "signature": base64.b64encode(signature).decode("ascii")}
     save_registry(registry)
 
     print(f"Provisioned {device_id}")

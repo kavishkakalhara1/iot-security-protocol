@@ -28,6 +28,20 @@ services:
     networks:
       - secure_iot_net
 
+  attacker:
+    build:
+      context: ./attacker
+    container_name: attacker
+    ports:
+      - "9000:9000"
+    volumes:
+      - ./attacker:/app
+      - ./shared_registry:/app/shared_registry:ro
+    working_dir: /app
+    command: ["python", "-u", "attacker_dashboard.py"]
+    networks:
+      - secure_iot_net
+
 networks:
   secure_iot_net:
     driver: bridge
