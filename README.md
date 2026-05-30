@@ -31,8 +31,10 @@ The protocol is split into two phases:
 - [provision.py](provision.py)
 - [hub/Dockerfile](hub/Dockerfile)
 - [hub/hub_server.py](hub/hub_server.py)
+- [hub/dashboard.html](hub/dashboard.html)
 - [device/Dockerfile](device/Dockerfile)
 - [device/device_client.py](device/device_client.py)
+- [attacker/templates/attack_console.html](attacker/templates/attack_console.html)
 - [shared_registry/approved_keys.json](shared_registry/approved_keys.json)
 
 ## Requirements
@@ -108,6 +110,8 @@ The attacker console also shows:
 - attack cards with one-click actions
 - active attack sessions and handshake state
 - an outcomes feed that highlights defended and blocked runs
+
+The dashboard HTML is stored separately from the Python handlers now, which keeps the UI easier to maintain and update without touching the protocol logic.
 
 Security hardening added:
 

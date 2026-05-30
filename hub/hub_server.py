@@ -33,6 +33,11 @@ BAN_LIST = {}
 BAN_LOCK = threading.Lock()
 
 ROOT_PUBLIC_PATH = os.path.join("/app", "shared_registry", "root_public.pem")
+DASHBOARD_TEMPLATE_PATH = os.path.join(os.path.dirname(__file__), "dashboard.html")
+
+def load_dashboard_html() -> str:
+	with open(DASHBOARD_TEMPLATE_PATH, "r", encoding="utf-8") as template_file:
+		return template_file.read()
 
 
 
@@ -310,7 +315,7 @@ def snapshot_events() -> list[dict[str, Any]]:
 class DashboardHandler(BaseHTTPRequestHandler):
 	def do_GET(self) -> None:
 		if self.path in ("/", "/index.html"):
-			body = DASHBOARD_HTML.encode("utf-8")
+			body = load_dashboard_html().encode("utf-8")
 			self.send_response(200)
 			self.send_header("Content-Type", "text/html; charset=utf-8")
 			self.send_header("Content-Length", str(len(body)))
