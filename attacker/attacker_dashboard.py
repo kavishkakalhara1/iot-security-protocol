@@ -4,7 +4,7 @@ import os
 import socket
 from datetime import datetime, timedelta, timezone
 
-from flask import Flask, redirect, render_template_string, request, url_for
+from flask import Flask, redirect, render_template, request, url_for
 from Crypto.Cipher import AES, PKCS1_OAEP
 from Crypto.Hash import SHA256
 from Crypto.PublicKey import RSA
@@ -12,7 +12,7 @@ from Crypto.Signature import pkcs1_15
 from Crypto.Util.Padding import pad
 
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder=os.path.join(os.path.dirname(__file__), "templates"))
 
 SHARED_REG = os.path.join("/app", "shared_registry", "approved_keys.json")
 HUB_HOST = os.environ.get("HUB_HOST", "rpi_hub")
@@ -576,8 +576,8 @@ def index():
     defended_count = sum(1 for item in attack_log if item["outcome"] == "defended")
     blocked_count = sum(1 for item in attack_log if item["outcome"] == "blocked")
 
-    return render_template_string(
-        TEMPLATE,
+    return render_template(
+      "attack_console.html",
         sessions=session_view,
         attack_log=attack_log,
         defended_count=defended_count,
